@@ -2,7 +2,7 @@
 This repo tries to help enable two goals for users of testcontainers:
 
 1. **Faster builds** – pull the Testcontainers images in the background so it runs in parallel to JDK, dependency cache and build setup.
-2. **Automatic image bumps** – create `Dockerfile`s instead of inlining image names in code. So that Dependabot can do its job.
+2. **Automatic image bumps** – create `Dockerfile`s instead of inlining image names in code. So that Dependabot or Renovate can do its job.
 
 In a nutshell what we are trying to do it to stop waiting for testcontainers, i.e. logs like
 
@@ -22,7 +22,7 @@ The project has three parts:
 
 - **GitHub Action** – pre-pulls images from Dockerfile(s), in the background. Not a workflow.
 - **Small Dockerfile parser** – extracts image names from Dockerfile(s) for passing on to testcontainers.
-- **Dependabot config example** – Copy-paste ready
+- **Dependabot and Renovate config examples** – Copy-paste ready
 
 # Usage
 ## Dockerfiles
@@ -148,6 +148,37 @@ updates:
   (`FROM image:1.2@sha256:...`) - without a tag Dependabot has nothing to track.
 
 See [`examples/maven/.github/dependabot.yaml`](examples/maven/.github/dependabot.yaml).
+
+## Keeping images up to date (via Renovate)
+
+Renovate's built-in [`dockerfile` manager](https://docs.renovatebot.com/modules/manager/dockerfile/) matches files named
+`Dockerfile*` anywhere in the repository (e.g. `Dockerfile.redis`), so it bumps the test Dockerfiles with no extra
+tooling. To group them into one PR, add to `renovate.json`:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["**/testcontainers/Dockerfile*"],
+      "groupName": "testcontainers",
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchPackageNames": ["bitnamisecure/redis"],
+      "enabled": false
+    }
+  ]
+}
+```
+
+- Unlike Dependabot's `directory`, `matchFileNames` takes globs, so one rule covers every module's `testcontainers` directory.
+- `groupName` collects all image bumps into a single PR; `minimumReleaseAge` delays brand-new releases, like Dependabot's `cooldown`.
+- `enabled: false` is for images deliberately pinned (e.g. a known-bad `latest`); add a comment in the Dockerfile explaining why.
+- Digest-pinned images (`FROM image:1.2@sha256:...`) get their tag and digest bumped together. `pinDigests: true` in the
+  rule adds digests to tag-only `FROM` lines.
 
 ## Permissions and secrets
 
